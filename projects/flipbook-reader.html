@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Interactive self-hosted flipbook reader for e-books, magazines, and editorial publications by Ayodele.">
+<meta name="theme-color" content="#1c0b2e">
+<title>Flipbook Reader | Ayodele Portfolio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="../assets/favicon.png">
+<style>
+:root{
+  --purple:#1c0b2e;
+  --purple-deep:#120620;
+  --purple-panel:rgba(24,10,40,.94);
+  --pink:#F1F7ED;
+  --candy:#ec6aa3;
+  --mint:#7cc576;
+  --border:rgba(241,247,237,.16);
+  --display:"Unbounded","Arial Black",system-ui,sans-serif;
+  --body:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:radial-gradient(circle at 50% 35%, #2c1347 0%, #160826 70%, #0f051b 100%);color:var(--pink);font-family:var(--body);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit;background:none;border:0}
+button{cursor:pointer}
+a{color:inherit;text-decoration:none}
+[hidden]{display:none !important}
+:focus-visible{outline:2px solid var(--candy);outline-offset:2px}
+
+/* ---------- layout ---------- */
+.app{display:grid;grid-template-rows:56px 1fr 56px;height:100dvh;width:100%;max-width:100vw;overflow:hidden;position:relative}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;min-width:0;max-width:100%;background:rgba(16,6,28,.72);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--border);z-index:30}
+.top-left{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+.back-btn{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:99px;border:1px solid var(--border);
+  font-size:13px;font-weight:600;white-space:nowrap;flex:none;transition:background .2s}
+.back-btn:hover{background:rgba(241,247,237,.12)}
+.book-meta{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.book-meta h1{font-family:var(--display);font-size:clamp(13px,1.5vw,16px);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.badge{flex:none;font-size:11px;font-weight:700;padding:4px 10px;border-radius:99px;background:rgba(236,106,163,.18);color:#ff9ac5;border:1px solid rgba(236,106,163,.35)}
+.top-right{display:flex;align-items:center;gap:8px;flex:none}
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;min-width:36px;padding:0 11px;border-radius:10px;
+  color:var(--pink);font-size:13px;font-weight:600;transition:background .2s,color .2s}
+.icon-btn:hover,.icon-btn[aria-pressed="true"]{background:rgba(241,247,237,.14)}
+.icon-btn[aria-pressed="true"]{color:var(--mint)}
+.icon-btn svg{width:18px;height:18px;flex:none}
+@media (max-width:640px){
+  .badge,.btn-label{display:none}
+  .topbar{padding:0 10px;gap:6px}
+  .top-left{gap:8px}
+  .back-btn{padding:6px 10px;font-size:12px}
+  .top-right{gap:2px}
+  .icon-btn{min-width:32px;height:32px;padding:0 6px}
+  .icon-btn svg{width:16px;height:16px}
+}
+
+/* ---------- stage & flipbook ---------- */
+.workspace{position:relative;display:flex;overflow:hidden;min-height:0;min-width:0;max-width:100%}
+.stage-wrap{position:relative;flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:18px 56px;user-select:none}
+.stage-wrap.zoomed{cursor:grab;padding:0}
+.stage-wrap.zoomed.panning{cursor:grabbing}
+.zoom-layer{position:relative;display:flex;align-items:center;justify-content:center;transition:transform .28s cubic-bezier(.2,.8,.2,1);transform-origin:center center;will-change:transform}
+.stage-wrap.panning .zoom-layer{transition:none}
+
+.book-shell{position:relative;transition:transform .45s cubic-bezier(.2,.8,.2,1);will-change:transform}
+.book-shell.cover-front{transform:translateX(-25%)}
+.book-shell.cover-back{transform:translateX(25%)}
+
+/* Page stack thickness edges + spine crease */
+.thickness{position:absolute;top:2px;bottom:2px;width:0;pointer-events:none;z-index:2;transition:width .35s ease,opacity .35s ease;opacity:0}
+.thickness.left{right:100%;border-radius:3px 0 0 3px;
+  background:repeating-linear-gradient(90deg,#d8d3dd 0 1px,#b9b1c2 1px 2px);box-shadow:-4px 0 10px rgba(0,0,0,.4)}
+.thickness.right{left:100%;border-radius:0 3px 3px 0;
+  background:repeating-linear-gradient(90deg,#b9b1c2 0 1px,#e5e0ea 1px 2px);box-shadow:4px 0 10px rgba(0,0,0,.4)}
+.spine-crease{position:absolute;top:0;bottom:0;left:50%;width:54px;transform:translateX(-50%);pointer-events:none;z-index:15;opacity:0;transition:opacity .3s;
+  background:linear-gradient(90deg,transparent 0%,rgba(12,4,22,.12) 32%,rgba(12,4,22,.34) 50%,rgba(12,4,22,.12) 68%,transparent 100%)}
+.spine-crease.visible{opacity:1}
+
+/* StPageFlip fixes & page styling */
+.stf__wrapper{position:relative;width:100%;box-sizing:border-box}
+.flip-book{box-shadow:0 28px 70px -14px rgba(0,0,0,.78);border-radius:4px}
+.page{background:#fff;overflow:hidden;position:relative;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+.page-inner{position:relative;width:100%;height:100%;background:#f4f2f7}
+.page-inner img{position:relative;z-index:1;width:100%;height:100%;object-fit:fill;display:block;pointer-events:none}
+.page-loader{position:absolute;inset:0;z-index:0;display:grid;place-items:center;color:#7e728b;font-size:12px;font-weight:600;letter-spacing:.05em}
+.page-highlights{position:absolute;inset:0;pointer-events:none;z-index:4}
+.hl-box{position:absolute;background:rgba(0,224,255,.36);outline:1.5px solid rgba(0,195,255,.85);border-radius:2px;mix-blend-mode:multiply}
+.hl-box.active{background:rgba(236,106,163,.45);outline-color:#ec6aa3}
+
+/* Edge navigation arrows */
+.edge-btn{position:absolute;top:50%;transform:translateY(-50%);z-index:20;width:44px;height:68px;border-radius:14px;
+  display:grid;place-items:center;background:rgba(16,6,28,.55);border:1px solid var(--border);color:var(--pink);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:background .2s,opacity .2s,transform .2s}
+.edge-btn:hover:not(:disabled){background:rgba(28,11,46,.9);transform:translateY(-50%) scale(1.05)}
+.edge-btn:disabled{opacity:0;pointer-events:none}
+.edge-prev{left:12px}
+.edge-next{right:12px}
+.edge-btn svg{width:22px;height:22px}
+@media (max-width:768px){
+  .stage-wrap{padding:12px 10px}
+  .edge-btn{width:36px;height:52px;border-radius:10px}
+  .edge-prev{left:6px}.edge-next{right:6px}
+}
+
+/* ---------- side drawers (Search & TOC) ---------- */
+.drawer{width:310px;max-width:86vw;background:var(--purple-panel);border-right:1px solid var(--border);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);display:flex;flex-direction:column;z-index:25;flex:none}
+.drawer[hidden]{display:none}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}
+.drawer-head h2{font-family:var(--display);font-size:13px;font-weight:700;letter-spacing:.02em}
+.drawer-body{flex:1;overflow-y:auto;padding:14px}
+.search-form{display:flex;gap:8px;margin-bottom:12px}
+.search-form input{flex:1;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.08);border:1px solid var(--border);color:var(--pink);font-size:13.5px}
+.search-form button{padding:0 14px;border-radius:10px;background:var(--candy);color:#1c0b2e;font-weight:700;font-size:13px}
+.result-meta{font-size:12px;color:rgba(241,247,237,.65);margin-bottom:10px}
+.result-item{display:flex;gap:10px;width:100%;text-align:left;padding:10px;border-radius:12px;border:1px solid transparent;margin-bottom:8px;background:rgba(255,255,255,.04);transition:background .2s,border-color .2s}
+.result-item:hover{background:rgba(255,255,255,.1);border-color:var(--border)}
+.result-item img{width:42px;height:56px;object-fit:cover;border-radius:4px;flex:none;background:#fff}
+.result-item b{display:block;font-size:12px;color:var(--mint);margin-bottom:2px}
+.result-item span{display:block;font-size:12.5px;line-height:1.45;color:rgba(241,247,237,.85)}
+.result-item mark{background:rgba(236,106,163,.35);color:#fff;padding:0 2px;border-radius:3px}
+.toc-item{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:9px 10px;border-radius:10px;font-size:13px;color:rgba(241,247,237,.88);transition:background .2s}
+.toc-item:hover{background:rgba(255,255,255,.09)}
+.toc-item small{color:rgba(241,247,237,.55);flex:none}
+@media (max-width:768px){
+  .drawer{position:absolute;top:0;bottom:0;left:0;box-shadow:16px 0 40px rgba(0,0,0,.6)}
+}
+
+/* ---------- bottom thumbnails tray ---------- */
+.thumbs-tray{position:absolute;left:0;right:0;bottom:56px;background:var(--purple-panel);border-top:1px solid var(--border);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);padding:12px 16px;z-index:26;display:flex;gap:12px;overflow-x:auto}
+.thumbs-tray[hidden]{display:none}
+.thumb-btn{flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px;border-radius:10px;border:2px solid transparent;transition:border-color .2s,background .2s}
+.thumb-btn:hover{background:rgba(255,255,255,.08)}
+.thumb-btn.active{border-color:var(--candy);background:rgba(236,106,163,.14)}
+.thumb-btn .spread-pics{display:flex;gap:2px}
+.thumb-btn img{height:84px;width:auto;border-radius:3px;background:#fff;box-shadow:0 4px 10px rgba(0,0,0,.4)}
+.thumb-btn span{font-size:11px;color:rgba(241,247,237,.78)}
+
+/* ---------- share popover ---------- */
+.popover{position:absolute;right:14px;bottom:66px;width:min(300px,calc(100vw - 28px));background:var(--purple-panel);border:1px solid var(--border);
+  border-radius:16px;padding:16px;z-index:35;box-shadow:0 20px 50px rgba(0,0,0,.6);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.popover[hidden]{display:none}
+.popover h3{font-family:var(--display);font-size:13px;margin-bottom:10px}
+.share-row{display:flex;gap:8px;margin-bottom:12px}
+.share-row input{flex:1;min-width:0;padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.08);border:1px solid var(--border);font-size:12px;color:var(--pink)}
+.share-row button{padding:0 12px;border-radius:9px;background:var(--pink);color:var(--purple);font-size:12px;font-weight:700}
+.share-links{display:flex;flex-wrap:wrap;gap:8px}
+.share-links a,.share-links button{padding:7px 12px;border-radius:99px;border:1px solid var(--border);font-size:12px;font-weight:600;background:rgba(255,255,255,.06)}
+.share-links a:hover,.share-links button:hover{background:rgba(255,255,255,.14)}
+
+/* ---------- bottom bar ---------- */
+.bottombar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 16px;min-width:0;max-width:100%;background:rgba(16,6,28,.82);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--border);z-index:30}
+.bot-group{display:flex;align-items:center;gap:6px;min-width:0}
+.page-jump{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.08);border:1px solid var(--border);border-radius:10px;padding:4px 10px;font-size:13px;font-weight:600}
+.page-jump input{width:62px;text-align:center;color:#fff;font-weight:700}
+.page-jump span{color:rgba(241,247,237,.6);white-space:nowrap}
+.scrubber-wrap{flex:1;max-width:460px;display:flex;align-items:center;gap:10px}
+.scrubber{width:100%;accent-color:var(--candy);cursor:pointer;height:4px}
+@media (max-width:700px){.scrubber-wrap{display:none}}
+@media (max-width:520px){
+  .bottombar{padding:0 8px;gap:4px}
+  .bot-group{gap:2px}
+  #firstBtn,#lastBtn{display:none}
+  .page-jump{padding:3px 7px;font-size:12px;gap:4px}
+  .page-jump input{width:44px}
+}
+
+.toast{position:fixed;left:50%;bottom:74px;transform:translateX(-50%) translateY(12px);background:rgba(16,6,28,.92);border:1px solid var(--border);
+  color:var(--pink);font-size:12.5px;font-weight:600;padding:8px 14px;border-radius:99px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:50}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+.state-msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;z-index:5}
+.state-card{max-width:480px;background:var(--purple-panel);border:1px solid var(--border);border-radius:20px;padding:28px}
+.state-card h2{font-family:var(--display);font-size:18px;margin-bottom:10px}
+.state-card p{font-size:14px;line-height:1.6;color:rgba(241,247,237,.78);margin-bottom:18px}
+.state-card a{display:inline-flex;padding:10px 18px;border-radius:99px;background:var(--pink);color:var(--purple);font-weight:700;font-size:13px}
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="top-left">
+      <a class="back-btn" href="ebooks-magazines.html" aria-label="Back to E-Books and Magazines">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="15" height="15" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        <span>Shelf</span>
+      </a>
+      <div class="book-meta">
+        <h1 id="bookTitle">Loading publication…</h1>
+        <span class="badge" id="bookBadge" hidden></span>
+      </div>
+    </div>
+    <div class="top-right">
+      <button class="icon-btn" id="tocBtn" type="button" title="Table of Contents" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        <span class="btn-label">Contents</span>
+      </button>
+      <button class="icon-btn" id="searchToggleBtn" type="button" title="Search inside publication" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+        <span class="btn-label">Search</span>
+      </button>
+      <a class="icon-btn" id="downloadBtn" href="#" download hidden title="Download PDF">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+        <span class="btn-label">PDF</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="drawer" id="searchDrawer" hidden aria-label="Search publication">
+      <div class="drawer-head">
+        <h2>Search Inside</h2>
+        <button class="icon-btn" id="closeSearchBtn" type="button" aria-label="Close search">✕</button>
+      </div>
+      <div class="drawer-body">
+        <form class="search-form" id="searchForm">
+          <input type="search" id="searchInput" placeholder="Search keyword…" autocomplete="off">
+          <button type="submit">Go</button>
+        </form>
+        <div class="result-meta" id="searchMeta">Type a word or phrase to find matching pages.</div>
+        <div id="searchResults"></div>
+      </div>
+    </aside>
+
+    <aside class="drawer" id="tocDrawer" hidden aria-label="Table of contents">
+      <div class="drawer-head">
+        <h2>Table of Contents</h2>
+        <button class="icon-btn" id="closeTocBtn" type="button" aria-label="Close table of contents">✕</button>
+      </div>
+      <div class="drawer-body" id="tocList"></div>
+    </aside>
+
+    <section class="stage-wrap" id="stageWrap" aria-label="Flipbook stage">
+      <button class="edge-btn edge-prev" id="prevEdgeBtn" type="button" aria-label="Previous page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+
+      <div class="zoom-layer" id="zoomLayer">
+        <div class="book-shell" id="bookShell">
+          <div class="thickness left" id="thickLeft"></div>
+          <div class="thickness right" id="thickRight"></div>
+          <div class="spine-crease" id="spineCrease"></div>
+          <div class="flip-book" id="flipBook"></div>
+        </div>
+      </div>
+
+      <button class="edge-btn edge-next" id="nextEdgeBtn" type="button" aria-label="Next page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+
+      <div class="state-msg" id="stateMsg" hidden></div>
+    </section>
+  </main>
+
+  <div class="thumbs-tray" id="thumbsTray" hidden aria-label="Page thumbnails"></div>
+
+  <div class="popover" id="sharePopover" hidden aria-label="Share publication">
+    <h3>Share this page</h3>
+    <div class="share-row">
+      <input type="text" id="shareUrlInput" readonly>
+      <button type="button" id="copyUrlBtn">Copy</button>
+    </div>
+    <div class="share-links">
+      <a id="waShare" href="#" target="_blank" rel="noopener">WhatsApp</a>
+      <a id="xShare" href="#" target="_blank" rel="noopener">X / Twitter</a>
+      <button type="button" id="nativeShareBtn" hidden>More…</button>
+    </div>
+  </div>
+
+  <footer class="bottombar">
+    <div class="bot-group">
+      <button class="icon-btn" id="firstBtn" type="button" title="First page (Home)" aria-label="First page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/></svg>
+      </button>
+      <button class="icon-btn" id="zoomBtn" type="button" title="Zoom (Ctrl + Scroll)" aria-pressed="false" aria-label="Toggle zoom">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M11 8v6M8 11h6M21 21l-4.35-4.35"/></svg>
+      </button>
+      <form class="page-jump" id="pageJumpForm">
+        <input type="text" id="pageInput" value="1" aria-label="Current page">
+        <span id="pageTotal">/ 1</span>
+      </form>
+      <button class="icon-btn" id="lastBtn" type="button" title="Last page (End)" aria-label="Last page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m13 17 5-5-5-5M6 17l5-5-5-5"/></svg>
+      </button>
+    </div>
+
+    <div class="scrubber-wrap">
+      <input class="scrubber" id="scrubber" type="range" min="1" max="1" value="1" aria-label="Page scrubber">
+    </div>
+
+    <div class="bot-group">
+      <button class="icon-btn" id="thumbsBtn" type="button" title="Thumbnails" aria-pressed="false" aria-label="Toggle thumbnails">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      </button>
+      <button class="icon-btn" id="soundBtn" type="button" title="Toggle flip sound" aria-pressed="true" aria-label="Toggle flip sound">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      </button>
+      <button class="icon-btn" id="shareBtn" type="button" title="Share" aria-pressed="false" aria-label="Share publication">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
+      </button>
+      <button class="icon-btn" id="fsBtn" type="button" title="Fullscreen" aria-pressed="false" aria-label="Toggle fullscreen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+      </button>
+    </div>
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="ebooks-magazines/vendor/page-flip.browser.js"></script>
+<script>
+(async function(){
+  const params = new URLSearchParams(location.search);
+  let slug = params.get('book');
+
+  const els = {
+    title: document.getElementById('bookTitle'),
+    badge: document.getElementById('bookBadge'),
+    downloadBtn: document.getElementById('downloadBtn'),
+    tocBtn: document.getElementById('tocBtn'),
+    tocDrawer: document.getElementById('tocDrawer'),
+    tocList: document.getElementById('tocList'),
+    closeTocBtn: document.getElementById('closeTocBtn'),
+    searchToggleBtn: document.getElementById('searchToggleBtn'),
+    searchDrawer: document.getElementById('searchDrawer'),
+    closeSearchBtn: document.getElementById('closeSearchBtn'),
+    searchForm: document.getElementById('searchForm'),
+    searchInput: document.getElementById('searchInput'),
+    searchMeta: document.getElementById('searchMeta'),
+    searchResults: document.getElementById('searchResults'),
+    stageWrap: document.getElementById('stageWrap'),
+    zoomLayer: document.getElementById('zoomLayer'),
+    bookShell: document.getElementById('bookShell'),
+    flipBook: document.getElementById('flipBook'),
+    thickLeft: document.getElementById('thickLeft'),
+    thickRight: document.getElementById('thickRight'),
+    spineCrease: document.getElementById('spineCrease'),
+    prevEdgeBtn: document.getElementById('prevEdgeBtn'),
+    nextEdgeBtn: document.getElementById('nextEdgeBtn'),
+    firstBtn: document.getElementById('firstBtn'),
+    lastBtn: document.getElementById('lastBtn'),
+    zoomBtn: document.getElementById('zoomBtn'),
+    pageJumpForm: document.getElementById('pageJumpForm'),
+    pageInput: document.getElementById('pageInput'),
+    pageTotal: document.getElementById('pageTotal'),
+    scrubber: document.getElementById('scrubber'),
+    thumbsBtn: document.getElementById('thumbsBtn'),
+    thumbsTray: document.getElementById('thumbsTray'),
+    soundBtn: document.getElementById('soundBtn'),
+    shareBtn: document.getElementById('shareBtn'),
+    sharePopover: document.getElementById('sharePopover'),
+    shareUrlInput: document.getElementById('shareUrlInput'),
+    copyUrlBtn: document.getElementById('copyUrlBtn'),
+    waShare: document.getElementById('waShare'),
+    xShare: document.getElementById('xShare'),
+    nativeShareBtn: document.getElementById('nativeShareBtn'),
+    fsBtn: document.getElementById('fsBtn'),
+    toast: document.getElementById('toast'),
+    stateMsg: document.getElementById('stateMsg'),
+  };
+
+  function showError(heading, body){
+    els.title.textContent = heading;
+    els.stateMsg.hidden = false;
+    els.stateMsg.innerHTML = `<div class="state-card"><h2>${heading}</h2><p>${body}</p><a href="ebooks-magazines.html">Back to E-Books &amp; Magazines</a></div>`;
+  }
+
+  let toastTimer = null;
+  function showToast(msg){
+    els.toast.textContent = msg;
+    els.toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2200);
+  }
+
+  if (!slug) {
+    try {
+      const catRes = await fetch('ebooks-magazines/books.json', { cache: 'no-store' });
+      if (catRes.ok) {
+        const list = await catRes.json();
+        if (Array.isArray(list) && list.length > 0) slug = list[0].slug;
+      }
+    } catch {}
+  }
+
+  if (!slug) {
+    showError('No publication selected', 'Add your PDFs to projects/ebooks-magazines/pdfs/ and run python build-flipbooks.py, then open any publication from the shelf.');
+    return;
+  }
+
+  let book;
+  try {
+    const res = await fetch(`ebooks-magazines/${encodeURIComponent(slug)}/book.json`, { cache: 'no-store' });
+    if (!res.ok) throw new Error('Book manifest not found');
+    book = await res.json();
+  } catch {
+    showError('Publication not found', 'Could not load this publication. Return to the shelf to choose an available e-book or magazine.');
+    return;
+  }
+
+  document.title = `${book.title} | Ayodele Portfolio`;
+  els.title.textContent = book.title;
+  if (book.category) {
+    els.badge.textContent = book.category;
+    els.badge.hidden = false;
+  }
+  if (book.pdf) {
+    els.downloadBtn.href = `ebooks-magazines/${book.pdf}`;
+    els.downloadBtn.hidden = false;
+  }
+  if (book.searchable === false) {
+    els.searchToggleBtn.hidden = true;
+  }
+
+  const totalPages = book.pageCount || book.pages.length;
+  els.pageTotal.textContent = `/ ${totalPages}`;
+  els.scrubber.max = String(totalPages);
+
+  // Build page elements
+  const pageElements = book.pages.map((src, idx) => {
+    const pageEl = document.createElement('div');
+    pageEl.className = 'page';
+    if (idx === 0 || idx === totalPages - 1) pageEl.dataset.density = 'hard';
+    pageEl.innerHTML = `
+      <div class="page-inner">
+        <img data-src="ebooks-magazines/${src}" alt="${book.title} — Page ${idx + 1}" decoding="async">
+        <div class="page-loader">Page ${idx + 1}</div>
+        <div class="page-highlights" data-page="${idx + 1}"></div>
+      </div>`;
+    return pageEl;
+  });
+
+  function computeSinglePageSize(){
+    const padX = window.innerWidth <= 768 ? 24 : 130;
+    const padY = 40;
+    const availW = Math.max(220, Math.min(els.stageWrap.clientWidth, window.innerWidth) - padX);
+    const availH = Math.max(260, els.stageWrap.clientHeight - padY);
+    const aspect = (book.pageWidth || 3) / (book.pageHeight || 4);
+    const isPortraitViewport = window.innerWidth < 768;
+
+    let pageH = availH;
+    let pageW = pageH * aspect;
+    const maxSpreadW = isPortraitViewport ? availW : availW / 2;
+
+    if (pageW > maxSpreadW) {
+      pageW = maxSpreadW;
+      pageH = pageW / aspect;
+    }
+    return { width: Math.round(pageW), height: Math.round(pageH), isPortraitViewport };
+  }
+
+  const initialSize = computeSinglePageSize();
+  const pageFlip = new St.PageFlip(els.flipBook, {
+    width: initialSize.width,
+    height: initialSize.height,
+    size: 'stretch',
+    minWidth: 240,
+    maxWidth: 1100,
+    minHeight: 300,
+    maxHeight: 1400,
+    maxShadowOpacity: 0.48,
+    showCover: true,
+    usePortrait: true,
+    mobileScrollSupport: false,
+    flippingTime: 680,
+    drawShadow: true,
+    showPageCorners: true,
+  });
+
+  pageFlip.loadFromHTML(pageElements);
+
+  // Audio feedback (page-flip audio file)
+  let soundEnabled = true;
+  let lastFlipSoundAt = 0;
+  const flipAudio = new Audio('ebooks-magazines/assets/page-flip.mp3');
+  flipAudio.preload = 'auto';
+
+  function playFlipSound(){
+    if (!soundEnabled) return;
+    lastFlipSoundAt = performance.now();
+    try {
+      const clip = flipAudio.cloneNode();
+      clip.volume = 0.75;
+      clip.playbackRate = 1.3;
+      clip.play().catch(() => {});
+    } catch {}
+  }
+
+  function loadNearbyImages(centerIdx){
+    const start = Math.max(0, centerIdx - 6);
+    const end = Math.min(totalPages - 1, centerIdx + 12);
+    for (let i = start; i <= end; i++) {
+      const img = pageElements[i].querySelector('img');
+      if (img && !img.getAttribute('src') && img.dataset.src) {
+        img.src = img.dataset.src;
+        img.decode?.().catch(() => {});
+      }
+    }
+  }
+
+  function goToPage(targetIdx, animate = false){
+    const clamped = Math.min(Math.max(targetIdx, 0), totalPages - 1);
+    loadNearbyImages(clamped);
+    if (animate) pageFlip.flip(clamped);
+    else pageFlip.turnToPage(clamped);
+    updateUI(pageFlip.getCurrentPageIndex());
+  }
+
+  function parseHashPage(){
+    const m = location.hash.match(/p=(\d+)/i);
+    if (!m) return 1;
+    const p = parseInt(m[1], 10);
+    return Number.isFinite(p) ? Math.min(Math.max(p, 1), totalPages) : 1;
+  }
+
+  function updateUI(idx){
+    const pageNum = idx + 1;
+    const orientation = pageFlip.getOrientation();
+    const isLandscape = orientation === 'landscape';
+
+    loadNearbyImages(idx);
+
+    // Center single covers in landscape mode just like FlipHTML5
+    const isFrontCover = isLandscape && idx === 0;
+    const isBackCover = isLandscape && idx === totalPages - 1 && totalPages % 2 === 0;
+    els.bookShell.classList.toggle('cover-front', isFrontCover);
+    els.bookShell.classList.toggle('cover-back', isBackCover);
+    els.spineCrease.classList.toggle('visible', isLandscape && !isFrontCover && !isBackCover);
+
+    // Thickness indicators
+    if (isLandscape && totalPages > 4) {
+      const ratio = idx / (totalPages - 1);
+      const leftPx = isFrontCover ? 0 : Math.max(1, Math.round(ratio * 10));
+      const rightPx = isBackCover ? 0 : Math.max(1, Math.round((1 - ratio) * 10));
+      els.thickLeft.style.width = `${leftPx}px`;
+      els.thickLeft.style.opacity = leftPx > 0 ? '1' : '0';
+      els.thickRight.style.width = `${rightPx}px`;
+      els.thickRight.style.opacity = rightPx > 0 ? '1' : '0';
+    } else {
+      els.thickLeft.style.opacity = '0';
+      els.thickRight.style.opacity = '0';
+    }
+
+    // Spread text (e.g. 1, 2-3, 26)
+    let displayText = String(pageNum);
+    if (isLandscape && !isFrontCover && !isBackCover && pageNum < totalPages) {
+      displayText = `${pageNum}-${pageNum + 1}`;
+    }
+    els.pageInput.value = displayText;
+    els.scrubber.value = String(pageNum);
+
+    els.prevEdgeBtn.disabled = idx === 0;
+    els.firstBtn.disabled = idx === 0;
+    els.nextEdgeBtn.disabled = isLandscape ? (idx >= totalPages - 2 && !(totalPages % 2 === 0 && idx === totalPages - 2)) : idx >= totalPages - 1;
+    if (isLandscape && totalPages % 2 === 0 && idx === totalPages - 1) els.nextEdgeBtn.disabled = true;
+    els.lastBtn.disabled = els.nextEdgeBtn.disabled;
+
+    // Sync hash without pushing history clutter
+    const targetHash = `#p=${pageNum}`;
+    if (location.hash !== targetHash) history.replaceState(null, '', targetHash);
+
+    // Sync active thumbnail
+    els.thumbsTray.querySelectorAll('.thumb-btn').forEach(btn => {
+      const pStart = Number(btn.dataset.page);
+      const pEnd = Number(btn.dataset.end || pStart);
+      btn.classList.toggle('active', pageNum >= pStart && pageNum <= pEnd);
+    });
+
+    // Update share URL
+    const shareUrl = location.href;
+    els.shareUrlInput.value = shareUrl;
+    els.waShare.href = `https://wa.me/?text=${encodeURIComponent(`${book.title} — ${shareUrl}`)}`;
+    els.xShare.href = `https://twitter.com/intent/tweet?text=${encodeURIComponent(book.title)}&url=${encodeURIComponent(shareUrl)}`;
+  }
+
+  function resizeBook(){
+    const sz = computeSinglePageSize();
+    els.bookShell.style.width = `${sz.isPortraitViewport ? sz.width : sz.width * 2}px`;
+    els.bookShell.style.height = `${sz.height}px`;
+    pageFlip.update();
+  }
+
+  let initialized = false;
+  pageFlip.on('init', () => {
+    const startPage = parseHashPage();
+    loadNearbyImages(startPage - 1);
+    if (startPage > 1) pageFlip.turnToPage(startPage - 1);
+    updateUI(pageFlip.getCurrentPageIndex());
+    resizeBook();
+    initialized = true;
+  });
+
+  pageFlip.on('changeState', e => {
+    loadNearbyImages(pageFlip.getCurrentPageIndex());
+    if (initialized && e.data === 'flipping') playFlipSound();
+  });
+
+  pageFlip.on('flip', e => {
+    if (initialized && performance.now() - lastFlipSoundAt > 750) playFlipSound();
+    updateUI(e.data);
+  });
+
+  pageFlip.on('changeOrientation', () => {
+    resizeBook();
+    updateUI(pageFlip.getCurrentPageIndex());
+  });
+
+  window.addEventListener('resize', () => {
+    resizeBook();
+    updateUI(pageFlip.getCurrentPageIndex());
+  });
+
+  // Navigation buttons
+  els.prevEdgeBtn.addEventListener('click', () => {
+    loadNearbyImages(Math.max(0, pageFlip.getCurrentPageIndex() - 2));
+    pageFlip.flipPrev();
+  });
+  els.nextEdgeBtn.addEventListener('click', () => {
+    loadNearbyImages(Math.min(totalPages - 1, pageFlip.getCurrentPageIndex() + 2));
+    pageFlip.flipNext();
+  });
+  els.firstBtn.addEventListener('click', () => goToPage(0, true));
+  els.lastBtn.addEventListener('click', () => goToPage(totalPages - 1, true));
+
+  els.pageJumpForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const raw = parseInt(els.pageInput.value, 10);
+    if (Number.isFinite(raw)) {
+      goToPage(raw - 1);
+    }
+    els.pageInput.blur();
+  });
+
+  els.scrubber.addEventListener('input', () => {
+    const raw = parseInt(els.scrubber.value, 10) || 1;
+    goToPage(raw - 1);
+  });
+
+  // Zoom & Pan
+  let zoomScale = 1, panX = 0, panY = 0, isPanning = false, panStartX = 0, panStartY = 0;
+  function applyZoom(){
+    els.zoomLayer.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoomScale})`;
+    const zoomed = zoomScale > 1.01;
+    els.stageWrap.classList.toggle('zoomed', zoomed);
+    els.zoomBtn.setAttribute('aria-pressed', String(zoomed));
+    els.flipBook.style.pointerEvents = zoomed ? 'none' : 'auto';
+  }
+  function setZoom(next){
+    zoomScale = Math.min(Math.max(next, 1), 2.5);
+    if (zoomScale === 1) { panX = 0; panY = 0; }
+    applyZoom();
+  }
+  els.zoomBtn.addEventListener('click', () => {
+    if (zoomScale > 1.01) setZoom(1);
+    else { setZoom(1.9); showToast('Drag to pan · Ctrl + Scroll to adjust zoom'); }
+  });
+  els.stageWrap.addEventListener('wheel', e => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    setZoom(zoomScale + (e.deltaY < 0 ? 0.2 : -0.2));
+  }, { passive: false });
+  els.stageWrap.addEventListener('pointerdown', e => {
+    if (zoomScale <= 1.01 || e.target.closest('button')) return;
+    isPanning = true;
+    panStartX = e.clientX - panX;
+    panStartY = e.clientY - panY;
+    els.stageWrap.classList.add('panning');
+  });
+  window.addEventListener('pointermove', e => {
+    if (!isPanning) return;
+    panX = e.clientX - panStartX;
+    panY = e.clientY - panStartY;
+    applyZoom();
+  });
+  window.addEventListener('pointerup', () => {
+    if (!isPanning) return;
+    isPanning = false;
+    els.stageWrap.classList.remove('panning');
+  });
+
+  // Thumbnails tray
+  function buildThumbs(){
+    if (els.thumbsTray.childElementCount > 0) return;
+    const thumbs = book.thumbs || book.pages;
+    const items = [];
+    items.push({ start: 1, end: 1, imgs: [thumbs[0]], label: '1' });
+    for (let i = 1; i < totalPages; i += 2) {
+      if (i + 1 < totalPages) {
+        items.push({ start: i + 1, end: i + 2, imgs: [thumbs[i], thumbs[i + 1]], label: `${i + 1}-${i + 2}` });
+      } else {
+        items.push({ start: i + 1, end: i + 1, imgs: [thumbs[i]], label: `${i + 1}` });
+      }
+    }
+    els.thumbsTray.innerHTML = items.map(item => `
+      <button type="button" class="thumb-btn" data-page="${item.start}" data-end="${item.end}">
+        <div class="spread-pics">${item.imgs.map(s => `<img src="ebooks-magazines/${s}" alt="Page ${item.label}" loading="lazy">`).join('')}</div>
+        <span>${item.label}</span>
+      </button>`).join('');
+  }
+  els.thumbsBtn.addEventListener('click', () => {
+    buildThumbs();
+    const open = els.thumbsTray.hidden;
+    els.thumbsTray.hidden = !open;
+    els.thumbsBtn.setAttribute('aria-pressed', String(open));
+    if (open) updateUI(pageFlip.getCurrentPageIndex());
+  });
+  els.thumbsTray.addEventListener('click', e => {
+    const btn = e.target.closest('.thumb-btn');
+    if (!btn) return;
+    goToPage(Number(btn.dataset.page) - 1);
+  });
+
+  // TOC drawer
+  if (Array.isArray(book.toc) && book.toc.length > 0) {
+    els.tocBtn.hidden = false;
+    els.tocList.innerHTML = book.toc.map(item => `
+      <button type="button" class="toc-item" data-page="${item.page}" style="padding-left:${10 + Math.max(0, (item.level || 1) - 1) * 14}px">
+        <span>${item.title}</span>
+        <small>p.${item.page}</small>
+      </button>`).join('');
+    els.tocList.addEventListener('click', e => {
+      const btn = e.target.closest('.toc-item');
+      if (!btn) return;
+      goToPage(Number(btn.dataset.page) - 1);
+    });
+  }
+  function toggleDrawer(drawer, btn, otherDrawer, otherBtn){
+    const open = drawer.hidden;
+    otherDrawer.hidden = true;
+    otherBtn.setAttribute('aria-pressed', 'false');
+    drawer.hidden = !open;
+    btn.setAttribute('aria-pressed', String(open));
+    setTimeout(resizeBook, 50);
+  }
+  els.tocBtn.addEventListener('click', () => toggleDrawer(els.tocDrawer, els.tocBtn, els.searchDrawer, els.searchToggleBtn));
+  els.closeTocBtn.addEventListener('click', () => { els.tocDrawer.hidden = true; els.tocBtn.setAttribute('aria-pressed', 'false'); setTimeout(resizeBook, 50); });
+
+  // Search drawer & coordinate highlights
+  let searchData = null;
+  async function ensureSearchIndex(){
+    if (searchData) return searchData;
+    const res = await fetch(`ebooks-magazines/${encodeURIComponent(slug)}/search.json`);
+    if (!res.ok) throw new Error('Search index unavailable');
+    searchData = await res.json();
+    return searchData;
+  }
+  function clearHighlights(){
+    document.querySelectorAll('.page-highlights').forEach(el => el.innerHTML = '');
+  }
+  function renderPageHighlights(pageNum, query){
+    clearHighlights();
+    if (!searchData || !query) return;
+    const pageObj = searchData.pages.find(p => p.page === pageNum);
+    const holder = document.querySelector(`.page-highlights[data-page="${pageNum}"]`);
+    if (!pageObj || !holder) return;
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const frags = [];
+    for (const [x, y, w, h, word] of pageObj.words) {
+      const wl = word.toLowerCase();
+      if (terms.some(t => wl.includes(t))) {
+        frags.push(`<div class="hl-box active" style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%"></div>`);
+      }
+    }
+    holder.innerHTML = frags.join('');
+  }
+  els.searchToggleBtn.addEventListener('click', () => {
+    toggleDrawer(els.searchDrawer, els.searchToggleBtn, els.tocDrawer, els.tocBtn);
+    if (!els.searchDrawer.hidden) els.searchInput.focus();
+  });
+  els.closeSearchBtn.addEventListener('click', () => {
+    els.searchDrawer.hidden = true;
+    els.searchToggleBtn.setAttribute('aria-pressed', 'false');
+    clearHighlights();
+    setTimeout(resizeBook, 50);
+  });
+  els.searchForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const q = els.searchInput.value.trim();
+    if (!q) { clearHighlights(); els.searchResults.innerHTML = ''; return; }
+    els.searchMeta.textContent = 'Searching…';
+    try {
+      const idx = await ensureSearchIndex();
+      const ql = q.toLowerCase();
+      const matches = [];
+      for (const p of idx.pages) {
+        const pos = p.text.toLowerCase().indexOf(ql);
+        if (pos !== -1) {
+          const start = Math.max(0, pos - 36);
+          const snippet = (start > 0 ? '…' : '') + p.text.slice(start, pos + q.length + 52) + '…';
+          matches.push({ page: p.page, snippet });
+        }
+      }
+      els.searchMeta.textContent = `${matches.length} ${matches.length === 1 ? 'page' : 'pages'} matched`;
+      const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+      els.searchResults.innerHTML = matches.map(m => {
+        const thumb = (book.thumbs || book.pages)[m.page - 1];
+        return `<button type="button" class="result-item" data-page="${m.page}">
+          <img src="ebooks-magazines/${thumb}" alt="Page ${m.page}" loading="lazy">
+          <div><b>Page ${m.page}</b><span>${esc(m.snippet).replace(re, '<mark>$1</mark>')}</span></div>
+        </button>`;
+      }).join('') || '<p class="result-meta">No matches found.</p>';
+    } catch {
+      els.searchMeta.textContent = 'Search index not available for this book.';
+    }
+  });
+  els.searchResults.addEventListener('click', e => {
+    const item = e.target.closest('.result-item');
+    if (!item) return;
+    const p = Number(item.dataset.page);
+    goToPage(p - 1);
+    renderPageHighlights(p, els.searchInput.value.trim());
+  });
+
+  // Sound, Share, Fullscreen, Keyboard
+  els.soundBtn.addEventListener('click', () => {
+    soundEnabled = !soundEnabled;
+    els.soundBtn.setAttribute('aria-pressed', String(soundEnabled));
+    showToast(soundEnabled ? 'Flip sound on' : 'Flip sound off');
+  });
+
+  if (navigator.share) els.nativeShareBtn.hidden = false;
+  els.nativeShareBtn.addEventListener('click', () => navigator.share({ title: book.title, url: location.href }).catch(() => {}));
+  els.shareBtn.addEventListener('click', () => {
+    const open = els.sharePopover.hidden;
+    els.sharePopover.hidden = !open;
+    els.shareBtn.setAttribute('aria-pressed', String(open));
+    els.shareUrlInput.value = location.href;
+  });
+  els.copyUrlBtn.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(els.shareUrlInput.value); showToast('Link copied'); }
+    catch { els.shareUrlInput.select(); document.execCommand('copy'); showToast('Link copied'); }
+  });
+
+  els.fsBtn.addEventListener('click', () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+  document.addEventListener('fullscreenchange', () => {
+    els.fsBtn.setAttribute('aria-pressed', String(Boolean(document.fullscreenElement)));
+    setTimeout(resizeBook, 100);
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') {
+      if (e.key === 'Escape') e.target.blur();
+      return;
+    }
+    if (e.key === 'ArrowRight') {
+      loadNearbyImages(Math.min(totalPages - 1, pageFlip.getCurrentPageIndex() + 2));
+      pageFlip.flipNext();
+    } else if (e.key === 'ArrowLeft') {
+      loadNearbyImages(Math.max(0, pageFlip.getCurrentPageIndex() - 2));
+      pageFlip.flipPrev();
+    } else if (e.key === 'Home') goToPage(0, true);
+    else if (e.key === 'End') goToPage(totalPages - 1, true);
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      if (els.searchDrawer.hidden) toggleDrawer(els.searchDrawer, els.searchToggleBtn, els.tocDrawer, els.tocBtn);
+      els.searchInput.focus();
+    } else if (e.key === 'Escape') {
+      els.sharePopover.hidden = true;
+      els.shareBtn.setAttribute('aria-pressed', 'false');
+      if (zoomScale > 1.01) setZoom(1);
+    }
+  });
+})();
+</script>
+</body>
+</html>

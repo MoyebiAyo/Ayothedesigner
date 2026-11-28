@@ -1,0 +1,37 @@
+{
+  "slug": "not-born-to-kill",
+  "title": "Not Born to Kill",
+  "category": "Policy Brief",
+  "description": "OSPRE & Heinrich Boll Stiftung policy brief on banditry in Northwest Nigeria \u2014 editorial layout, cover design, and data mapping.",
+  "year": "2026",
+  "pageCount": 9,
+  "pageWidth": 990,
+  "pageHeight": 1400,
+  "searchable": false,
+  "cover": "not-born-to-kill/thumbs/p001.webp",
+  "coverFull": "not-born-to-kill/pages/p001.webp",
+  "pdf": "pdfs/not-born-to-kill.pdf",
+  "toc": [],
+  "pages": [
+    "not-born-to-kill/pages/p001.webp",
+    "not-born-to-kill/pages/p002.webp",
+    "not-born-to-kill/pages/p003.webp",
+    "not-born-to-kill/pages/p004.webp",
+    "not-born-to-kill/pages/p005.webp",
+    "not-born-to-kill/pages/p006.webp",
+    "not-born-to-kill/pages/p007.webp",
+    "not-born-to-kill/pages/p008.webp",
+    "not-born-to-kill/pages/p009.webp"
+  ],
+  "thumbs": [
+    "not-born-to-kill/thumbs/p001.webp",
+    "not-born-to-kill/thumbs/p002.webp",
+    "not-born-to-kill/thumbs/p003.webp",
+    "not-born-to-kill/thumbs/p004.webp",
+    "not-born-to-kill/thumbs/p005.webp",
+    "not-born-to-kill/thumbs/p006.webp",
+    "not-born-to-kill/thumbs/p007.webp",
+    "not-born-to-kill/thumbs/p008.webp",
+    "not-born-to-kill/thumbs/p009.webp"
+  ]
+}

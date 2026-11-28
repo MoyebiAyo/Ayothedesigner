@@ -1,0 +1,28 @@
+[
+  {
+    "slug": "not-born-to-kill",
+    "title": "Not Born to Kill",
+    "category": "Policy Brief",
+    "description": "OSPRE & Heinrich Boll Stiftung policy brief on banditry in Northwest Nigeria \u2014 editorial layout, cover design, and data mapping.",
+    "year": "2026",
+    "pageCount": 9,
+    "pageWidth": 990,
+    "pageHeight": 1400,
+    "cover": "not-born-to-kill/pages/p001.webp",
+    "thumb": "not-born-to-kill/thumbs/p001.webp",
+    "pdf": "pdfs/not-born-to-kill.pdf"
+  },
+  {
+    "slug": "tamar-identity-journal",
+    "title": "Tamar's City Identity Journal",
+    "category": "E-Book",
+    "description": "173-page teenage blueprint and guided journal for Tamar's City \u2014 full book typography, layout, and cover design.",
+    "year": "2026",
+    "pageCount": 173,
+    "pageWidth": 990,
+    "pageHeight": 1400,
+    "cover": "tamar-identity-journal/pages/p001.webp",
+    "thumb": "tamar-identity-journal/thumbs/p001.webp",
+    "pdf": null
+  }
+]
