@@ -1,0 +1,7 @@
+*.py
+*.bat
+*.md
+projects/*.txt
+projects/*.md
+.git
+.gitignore

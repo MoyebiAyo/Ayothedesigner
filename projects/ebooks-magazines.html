@@ -211,6 +211,15 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   function esc(str){
     return String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
   }
+  function safeRelPath(p){
+    if (typeof p !== 'string') return null;
+    const clean = p.replace(/\\/g, '/').trim();
+    if (!clean || clean.startsWith('/') || clean.includes('..') || /^[a-z]+:/i.test(clean)) return null;
+    return /^[a-z0-9/._-]+$/i.test(clean) ? clean : null;
+  }
+  function safeSlug(s){
+    return typeof s === 'string' && /^[a-z0-9-]+$/i.test(s) ? s : null;
+  }
 
   let books = [];
   try {
@@ -251,16 +260,21 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   function render(){
     const list = activeCategory === 'All' ? books : books.filter(b => b.category === activeCategory);
     shelf.innerHTML = list.map(book => {
-      const readerUrl = `flipbook-reader.html?book=${encodeURIComponent(book.slug)}#p=1`;
-      const coverSrc = `ebooks-magazines/${esc(book.thumb || book.cover)}`;
-      const pdfLink = book.pdf ? `<a class="dl-btn" href="ebooks-magazines/${esc(book.pdf)}" download>Download PDF</a>` : '';
+      const slug = safeSlug(book.slug);
+      const coverRel = safeRelPath(book.thumb || book.cover);
+      const pdfRel = safeRelPath(book.pdf);
+      if (!slug || !coverRel) return '';
+      const readerUrl = `flipbook-reader.html?book=${encodeURIComponent(slug)}#p=1`;
+      const coverSrc = `ebooks-magazines/${esc(coverRel)}`;
+      const pdfLink = pdfRel ? `<a class="dl-btn" href="ebooks-magazines/${esc(pdfRel)}" download>Download PDF</a>` : '';
+      const dims = book.pageWidth && book.pageHeight ? ` width="${Number(book.pageWidth)}" height="${Number(book.pageHeight)}"` : '';
       return `
         <article class="pub">
           <a class="pub-cover" href="${readerUrl}" aria-label="Read ${esc(book.title)}">
             ${book.category ? `<span class="pub-badge">${esc(book.category)}</span>` : ''}
-            <span class="pub-pages">${esc(book.pageCount)} pages</span>
+            <span class="pub-pages">${Number(book.pageCount) || 0} pages</span>
             <div class="book-3d">
-              <img src="${coverSrc}" alt="${esc(book.title)} cover" loading="lazy" decoding="async">
+              <img src="${coverSrc}"${dims} alt="${esc(book.title)} cover" loading="lazy" decoding="async">
             </div>
           </a>
           <div class="pub-body">

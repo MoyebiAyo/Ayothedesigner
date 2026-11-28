@@ -213,13 +213,14 @@ def load_catalog() -> list[dict]:
         return []
 
 
-def upsert_catalog(entries: list[dict], new_entry: dict) -> list[dict]:
+def upsert_catalog(entries: list[dict], new_entry: dict, preserve_existing: bool = True) -> list[dict]:
     for idx, existing in enumerate(entries):
         if existing.get("slug") == new_entry["slug"]:
             merged = {**new_entry}
-            for key in ("title", "category", "description", "year"):
-                if existing.get(key) and existing.get("_locked") is not False:
-                    merged[key] = existing[key]
+            if preserve_existing:
+                for key in ("title", "category", "description", "year"):
+                    if existing.get(key):
+                        merged[key] = existing[key]
             entries[idx] = merged
             return entries
     entries.append(new_entry)
@@ -231,7 +232,7 @@ def main() -> None:
     parser.add_argument("--pdf", type=Path, help="Specific PDF file to process.")
     parser.add_argument("--slug", help="Optional URL slug for --pdf.")
     parser.add_argument("--title", help="Optional publication title.")
-    parser.add_argument("--category", default="Magazine", help="Category badge (e.g. E-Book, Magazine, Policy Brief).")
+    parser.add_argument("--category", default=None, help="Category badge (e.g. E-Book, Magazine, Policy Brief).")
     parser.add_argument("--description", default="", help="Short summary shown in the gallery.")
     parser.add_argument("--year", default="", help="Publication year.")
     parser.add_argument("--no-download", action="store_true", help="Do not copy/expose source PDF for download.")
@@ -247,13 +248,14 @@ def main() -> None:
             args.pdf,
             slug=args.slug,
             title=args.title,
-            category=args.category,
+            category=args.category or "Magazine",
             description=args.description,
             year=args.year,
             allow_download=not args.no_download,
             copy_pdf=not args.no_download,
         )
-        catalog = upsert_catalog(catalog, summary)
+        has_explicit_meta = any([args.title, args.category, args.description, args.year])
+        catalog = upsert_catalog(catalog, summary, preserve_existing=not has_explicit_meta)
         print(f"Built '{summary['title']}' ({summary['pageCount']} pages) -> {summary['slug']}")
     else:
         pdfs = sorted(PDFS_DIR.glob("*.pdf"))
@@ -262,11 +264,11 @@ def main() -> None:
         for pdf_file in pdfs:
             summary = process_pdf(
                 pdf_file,
-                category=args.category,
+                category=args.category or "Magazine",
                 allow_download=not args.no_download,
                 copy_pdf=False,
             )
-            catalog = upsert_catalog(catalog, summary)
+            catalog = upsert_catalog(catalog, summary, preserve_existing=True)
             print(f"Built '{summary['title']}' ({summary['pageCount']} pages) -> {summary['slug']}")
 
     BOOKS_JSON.write_text(json.dumps(catalog, indent=2), encoding="utf-8")

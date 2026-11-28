@@ -214,8 +214,8 @@ dialog.lb::backdrop{background:rgba(20,8,30,.94);-webkit-backdrop-filter:blur(8p
         <span class="meta"><b>Leadership Intensive</b><small>✦ view</small></span>
       <span class="cap">Focused energy and determined direction. High-contrast design emphasizes depth of training and accelerated transformation.</span>
       </button>
-      <button class="pc" type="button" data-anim="up" style="--d:0.16s" data-src="social-media-campaigns/shipping-logistics.webp" data-alt="Shipping &amp;amp;amp;amp; Logistics" data-cap="Shipping &amp;amp;amp;amp; Logistics">
-        <span class="frame"><img src="social-media-campaigns/shipping-logistics.webp" width="736" height="736" alt="Shipping &amp;amp;amp;amp; Logistics" loading="lazy" decoding="async"></span>
+      <button class="pc" type="button" data-anim="up" style="--d:0.16s" data-src="social-media-campaigns/shipping-logistics.webp" data-alt="Shipping &amp; Logistics" data-cap="Shipping &amp; Logistics">
+        <span class="frame"><img src="social-media-campaigns/shipping-logistics.webp" width="736" height="736" alt="Shipping &amp; Logistics" loading="lazy" decoding="async"></span>
         <span class="meta"><b>Shipping & Logistics</b><small>✦ view</small></span>
       <span class="cap">Worldwide reach with local precision. Maritime motifs and modern typography establish reliability in global trade.</span>
       </button>
@@ -289,6 +289,7 @@ dialog.lb::backdrop{background:rgba(20,8,30,.94);-webkit-backdrop-filter:blur(8p
     lb.showModal();
   });
   document.getElementById('lbClose').addEventListener('click',()=>lb.close());
+  lb.addEventListener('close',()=>{img.removeAttribute('src');img.alt='';cap.textContent='';});
   lb.addEventListener('click',e=>{if(e.target===lb)lb.close();});
 })();
 </script>

@@ -269,6 +269,7 @@ dialog.lb::backdrop{background:rgba(20,8,30,.94);-webkit-backdrop-filter:blur(8p
     lb.showModal();
   });
   document.getElementById('lbClose').addEventListener('click',()=>lb.close());
+  lb.addEventListener('close',()=>{img.removeAttribute('src');img.alt='';cap.textContent='';});
   lb.addEventListener('click',e=>{if(e.target===lb)lb.close();});
 })();
 </script>

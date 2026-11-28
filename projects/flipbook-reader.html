@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Interactive self-hosted flipbook reader for e-books, magazines, and editorial publications by Ayodele.">
+<meta name="robots" content="noindex, follow">
 <meta name="theme-color" content="#1c0b2e">
 <title>Flipbook Reader | Ayodele Portfolio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -364,10 +365,23 @@ a{color:inherit;text-decoration:none}
     stateMsg: document.getElementById('stateMsg'),
   };
 
+  function esc(str){
+    return String(str ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+  }
+  function safeRelPath(p){
+    if (typeof p !== 'string') return null;
+    const clean = p.replace(/\\/g, '/').trim();
+    if (!clean || clean.startsWith('/') || clean.includes('..') || /^[a-z]+:/i.test(clean)) return null;
+    return /^[a-z0-9/._-]+$/i.test(clean) ? clean : null;
+  }
+  function isValidSlug(s){
+    return typeof s === 'string' && /^[a-z0-9-]+$/i.test(s);
+  }
+
   function showError(heading, body){
     els.title.textContent = heading;
     els.stateMsg.hidden = false;
-    els.stateMsg.innerHTML = `<div class="state-card"><h2>${heading}</h2><p>${body}</p><a href="ebooks-magazines.html">Back to E-Books &amp; Magazines</a></div>`;
+    els.stateMsg.innerHTML = `<div class="state-card"><h2>${esc(heading)}</h2><p>${esc(body)}</p><a href="ebooks-magazines.html">Back to E-Books &amp; Magazines</a></div>`;
   }
 
   let toastTimer = null;
@@ -378,12 +392,17 @@ a{color:inherit;text-decoration:none}
     toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2200);
   }
 
+  if (slug && !isValidSlug(slug)) {
+    showError('Invalid publication link', 'The requested publication identifier is invalid.');
+    return;
+  }
+
   if (!slug) {
     try {
       const catRes = await fetch('ebooks-magazines/books.json', { cache: 'no-store' });
       if (catRes.ok) {
         const list = await catRes.json();
-        if (Array.isArray(list) && list.length > 0) slug = list[0].slug;
+        if (Array.isArray(list) && list.length > 0 && isValidSlug(list[0].slug)) slug = list[0].slug;
       }
     } catch {}
   }
@@ -409,26 +428,32 @@ a{color:inherit;text-decoration:none}
     els.badge.textContent = book.category;
     els.badge.hidden = false;
   }
-  if (book.pdf) {
-    els.downloadBtn.href = `ebooks-magazines/${book.pdf}`;
+  const safePdf = safeRelPath(book.pdf);
+  if (safePdf) {
+    els.downloadBtn.href = `ebooks-magazines/${safePdf}`;
     els.downloadBtn.hidden = false;
   }
   if (book.searchable === false) {
     els.searchToggleBtn.hidden = true;
   }
 
-  const totalPages = book.pageCount || book.pages.length;
+  const validPages = Array.isArray(book.pages) ? book.pages.map(safeRelPath).filter(Boolean) : [];
+  const totalPages = validPages.length || 0;
+  if (!totalPages) {
+    showError('Publication empty', 'No valid pages were found for this publication.');
+    return;
+  }
   els.pageTotal.textContent = `/ ${totalPages}`;
   els.scrubber.max = String(totalPages);
 
   // Build page elements
-  const pageElements = book.pages.map((src, idx) => {
+  const pageElements = validPages.map((src, idx) => {
     const pageEl = document.createElement('div');
     pageEl.className = 'page';
     if (idx === 0 || idx === totalPages - 1) pageEl.dataset.density = 'hard';
     pageEl.innerHTML = `
       <div class="page-inner">
-        <img data-src="ebooks-magazines/${src}" alt="${book.title} — Page ${idx + 1}" decoding="async">
+        <img data-src="ebooks-magazines/${esc(src)}" alt="${esc(book.title)} — Page ${idx + 1}" decoding="async">
         <div class="page-loader">Page ${idx + 1}</div>
         <div class="page-highlights" data-page="${idx + 1}"></div>
       </div>`;
@@ -583,6 +608,10 @@ a{color:inherit;text-decoration:none}
     els.bookShell.style.width = `${sz.isPortraitViewport ? sz.width : sz.width * 2}px`;
     els.bookShell.style.height = `${sz.height}px`;
     pageFlip.update();
+    if (zoomScale > 1.01) {
+      clampPan();
+      applyZoom();
+    }
   }
 
   let initialized = false;
@@ -614,6 +643,10 @@ a{color:inherit;text-decoration:none}
     resizeBook();
     updateUI(pageFlip.getCurrentPageIndex());
   });
+  window.addEventListener('hashchange', () => {
+    const target = parseHashPage() - 1;
+    if (target !== pageFlip.getCurrentPageIndex()) goToPage(target);
+  });
 
   // Navigation buttons
   els.prevEdgeBtn.addEventListener('click', () => {
@@ -643,7 +676,15 @@ a{color:inherit;text-decoration:none}
 
   // Zoom & Pan
   let zoomScale = 1, panX = 0, panY = 0, isPanning = false, panStartX = 0, panStartY = 0;
+  function clampPan(){
+    if (zoomScale <= 1.01) { panX = 0; panY = 0; return; }
+    const maxX = Math.max(120, Math.round((els.bookShell.offsetWidth * (zoomScale - 1)) / 2 + 80));
+    const maxY = Math.max(120, Math.round((els.bookShell.offsetHeight * (zoomScale - 1)) / 2 + 80));
+    panX = Math.min(Math.max(panX, -maxX), maxX);
+    panY = Math.min(Math.max(panY, -maxY), maxY);
+  }
   function applyZoom(){
+    clampPan();
     els.zoomLayer.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${zoomScale})`;
     const zoomed = zoomScale > 1.01;
     els.stageWrap.classList.toggle('zoomed', zoomed);
@@ -686,19 +727,21 @@ a{color:inherit;text-decoration:none}
   // Thumbnails tray
   function buildThumbs(){
     if (els.thumbsTray.childElementCount > 0) return;
-    const thumbs = book.thumbs || book.pages;
+    const rawThumbs = Array.isArray(book.thumbs) && book.thumbs.length === totalPages
+      ? book.thumbs.map(safeRelPath).map((t, i) => t || validPages[i])
+      : validPages;
     const items = [];
-    items.push({ start: 1, end: 1, imgs: [thumbs[0]], label: '1' });
+    items.push({ start: 1, end: 1, imgs: [rawThumbs[0]], label: '1' });
     for (let i = 1; i < totalPages; i += 2) {
       if (i + 1 < totalPages) {
-        items.push({ start: i + 1, end: i + 2, imgs: [thumbs[i], thumbs[i + 1]], label: `${i + 1}-${i + 2}` });
+        items.push({ start: i + 1, end: i + 2, imgs: [rawThumbs[i], rawThumbs[i + 1]], label: `${i + 1}-${i + 2}` });
       } else {
-        items.push({ start: i + 1, end: i + 1, imgs: [thumbs[i]], label: `${i + 1}` });
+        items.push({ start: i + 1, end: i + 1, imgs: [rawThumbs[i]], label: `${i + 1}` });
       }
     }
     els.thumbsTray.innerHTML = items.map(item => `
       <button type="button" class="thumb-btn" data-page="${item.start}" data-end="${item.end}">
-        <div class="spread-pics">${item.imgs.map(s => `<img src="ebooks-magazines/${s}" alt="Page ${item.label}" loading="lazy">`).join('')}</div>
+        <div class="spread-pics">${item.imgs.map(s => `<img src="ebooks-magazines/${esc(s)}" alt="Page ${item.label}" loading="lazy">`).join('')}</div>
         <span>${item.label}</span>
       </button>`).join('');
   }
@@ -718,11 +761,14 @@ a{color:inherit;text-decoration:none}
   // TOC drawer
   if (Array.isArray(book.toc) && book.toc.length > 0) {
     els.tocBtn.hidden = false;
-    els.tocList.innerHTML = book.toc.map(item => `
-      <button type="button" class="toc-item" data-page="${item.page}" style="padding-left:${10 + Math.max(0, (item.level || 1) - 1) * 14}px">
-        <span>${item.title}</span>
-        <small>p.${item.page}</small>
-      </button>`).join('');
+    els.tocList.innerHTML = book.toc.map(item => {
+      const pNum = Math.min(Math.max(parseInt(item.page, 10) || 1, 1), totalPages);
+      const pad = 10 + Math.min(4, Math.max(0, (parseInt(item.level, 10) || 1) - 1)) * 14;
+      return `<button type="button" class="toc-item" data-page="${pNum}" style="padding-left:${pad}px">
+        <span>${esc(item.title)}</span>
+        <small>p.${pNum}</small>
+      </button>`;
+    }).join('');
     els.tocList.addEventListener('click', e => {
       const btn = e.target.closest('.toc-item');
       if (!btn) return;
@@ -796,13 +842,17 @@ a{color:inherit;text-decoration:none}
         }
       }
       els.searchMeta.textContent = `${matches.length} ${matches.length === 1 ? 'page' : 'pages'} matched`;
-      const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
       const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+      function highlightSnippet(text){
+        return text.split(re).map((part, idx) => idx % 2 === 1 ? `<mark>${esc(part)}</mark>` : esc(part)).join('');
+      }
       els.searchResults.innerHTML = matches.map(m => {
-        const thumb = (book.thumbs || book.pages)[m.page - 1];
-        return `<button type="button" class="result-item" data-page="${m.page}">
-          <img src="ebooks-magazines/${thumb}" alt="Page ${m.page}" loading="lazy">
-          <div><b>Page ${m.page}</b><span>${esc(m.snippet).replace(re, '<mark>$1</mark>')}</span></div>
+        const pNum = Math.min(Math.max(parseInt(m.page, 10) || 1, 1), totalPages);
+        const rawThumb = Array.isArray(book.thumbs) ? safeRelPath(book.thumbs[pNum - 1]) : null;
+        const thumb = rawThumb || validPages[pNum - 1];
+        return `<button type="button" class="result-item" data-page="${pNum}">
+          <img src="ebooks-magazines/${esc(thumb)}" alt="Page ${pNum}" loading="lazy">
+          <div><b>Page ${pNum}</b><span>${highlightSnippet(m.snippet)}</span></div>
         </button>`;
       }).join('') || '<p class="result-meta">No matches found.</p>';
     } catch {

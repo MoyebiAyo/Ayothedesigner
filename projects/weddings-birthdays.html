@@ -15,21 +15,21 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ayo.mousetech.app/projects/weddings-birthdays.html">
 <meta property="og:title" content="Weddings &amp; Birthdays | Ayodele Portfolio">
-<meta property="og:description" content="Weddings &amp;amp; Birthdays - Personal milestone designs that capture the unique joy and personality.">
+<meta property="og:description" content="Weddings &amp; Birthdays - Personal milestone designs that capture the unique joy and personality.">
 <meta property="og:image" content="https://ayo.mousetech.app/assets/images/og-cover.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:site_name" content="Ayodele Portfolio">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Weddings &amp; Birthdays by Ayodele">
-<meta name="twitter:description" content="Weddings &amp;amp; Birthdays - Personal milestone designs that capture the unique joy and personality.">
+<meta name="twitter:description" content="Weddings &amp; Birthdays - Personal milestone designs that capture the unique joy and personality.">
 <meta name="twitter:image" content="https://ayo.mousetech.app/assets/images/og-cover.jpg">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "CollectionPage",
   "name": "Weddings & Birthdays",
-  "description": "Weddings &amp; Birthdays - Personal milestone designs that capture the unique joy and personality.",
+  "description": "Weddings & Birthdays - Personal milestone designs that capture the unique joy and personality.",
   "url": "https://ayo.mousetech.app/projects/weddings-birthdays.html",
   "isPartOf": {
     "@type": "WebSite",
@@ -274,6 +274,7 @@ dialog.lb::backdrop{background:rgba(20,8,30,.94);-webkit-backdrop-filter:blur(8p
     lb.showModal();
   });
   document.getElementById('lbClose').addEventListener('click',()=>lb.close());
+  lb.addEventListener('close',()=>{img.removeAttribute('src');img.alt='';cap.textContent='';});
   lb.addEventListener('click',e=>{if(e.target===lb)lb.close();});
 })();
 </script>
